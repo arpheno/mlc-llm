@@ -144,6 +144,40 @@ class NewRequestPrefillActionObj : public BatchPrefillBaseActionObj {
       if (model_id == 0) {
         // We only need to sample for model 0 in prefill.
         logits_for_sample = logits;
+
+        // Check if any request needs input logprobs
+        bool any_need_logprobs = false;
+        for (int i = 0; i < num_rsentries; ++i) {
+          if (prefill_inputs[i].rsentry->request->generation_cfg->return_input_logprobs) {
+            any_need_logprobs = true;
+            break;
+          }
+        }
+
+        if (any_need_logprobs) {
+          // Copy logits to CPU
+          Tensor logits_cpu = logits.CopyTo(Device{kDLCPU, 0});
+          // logits_cpu is [1, num_rsentries, vocab_size]
+          ICHECK(logits_cpu->dtype.code == kDLFloat && logits_cpu->dtype.bits == 32);
+          
+          float* data = static_cast<float*>(logits_cpu->data);
+          int vocab_size = logits_cpu->shape[2];
+          
+          for (int i = 0; i < num_rsentries; ++i) {
+            if (prefill_inputs[i].rsentry->request->generation_cfg->return_input_logprobs) {
+              std::vector<float>& input_logprobs = prefill_inputs[i].rsentry->rstate->input_logprobs;
+              input_logprobs.assign(data + i * vocab_size, data + (i + 1) * vocab_size);
+
+              // Also update RequestStreamOutput
+              RequestStateNode* rstate = prefill_inputs[i].rsentry->rstate;
+              if (!rstate->postproc_states.stream_outputs.empty()) {
+                  RequestStreamOutputObj* output_node = const_cast<RequestStreamOutputObj*>(rstate->postproc_states.stream_outputs[0].get());
+                  std::vector<double> input_logprobs_double(input_logprobs.begin(), input_logprobs.end());
+                  output_node->input_logprobs = std::move(input_logprobs_double);
+              }
+            }
+          }
+        }
       }
     }
 

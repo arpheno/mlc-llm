@@ -3,6 +3,9 @@
  * \file serve/engine_actions/batch_prefill_base.h
  */
 
+#ifndef MLC_LLM_SERVE_ENGINE_ACTIONS_BATCH_PREFILL_BASE_H_
+#define MLC_LLM_SERVE_ENGINE_ACTIONS_BATCH_PREFILL_BASE_H_
+
 #include <tvm/runtime/nvtx.h>
 
 #include "../config.h"
@@ -144,3 +147,4 @@ bool HasPrefillSpace(int num_required_pages, bool sliding_window_enabled, int ne
 }  // namespace serve
 }  // namespace llm
 }  // namespace mlc
+#endif  // MLC_LLM_SERVE_ENGINE_ACTIONS_BATCH_PREFILL_BASE_H_

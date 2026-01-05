@@ -6,6 +6,7 @@
 
 #include <tvm/ffi/function.h>
 #include <tvm/ffi/reflection/registry.h>
+#include <tvm/ir/expr.h>
 
 #include "model.h"
 
@@ -213,13 +214,15 @@ RequestStreamOutput::RequestStreamOutput(
     String request_id, std::vector<std::vector<int64_t>> group_delta_token_ids,
     std::optional<std::vector<std::vector<String>>> group_delta_logprob_json_strs,
     std::vector<Optional<String>> group_finish_reason,
-    std::vector<String> group_extra_prefix_string) {
+    std::vector<String> group_extra_prefix_string,
+    std::optional<std::vector<double>> input_logprobs) {
   ObjectPtr<RequestStreamOutputObj> n = tvm::ffi::make_object<RequestStreamOutputObj>();
   n->request_id = std::move(request_id);
   n->group_delta_token_ids = std::move(group_delta_token_ids);
   n->group_delta_logprob_json_strs = std::move(group_delta_logprob_json_strs);
   n->group_finish_reason = std::move(group_finish_reason);
   n->group_extra_prefix_string = std::move(group_extra_prefix_string);
+  n->input_logprobs = std::move(input_logprobs);
   data_ = std::move(n);
 }
 
@@ -247,6 +250,16 @@ TVM_FFI_STATIC_INIT_BLOCK() {
         group_delta_logprob_json_strs.push_back(output->group_delta_logprob_json_strs.value()[i]);
       }
     }
+
+    Optional<Array<FloatImm>> input_logprobs_arr;
+    if (output->input_logprobs.has_value()) {
+      Array<FloatImm> arr;
+      for (double v : output->input_logprobs.value()) {
+        arr.push_back(FloatImm(DataType::Float(32), v));
+      }
+      input_logprobs_arr = arr;
+    }
+
     Array<Any> ret = {output->request_id,
                       Array<IntTuple>(std::move(group_delta_token_ids)),
                       output->group_delta_logprob_json_strs.has_value()
@@ -254,7 +267,8 @@ TVM_FFI_STATIC_INIT_BLOCK() {
                           : Optional<Array<Array<String>>>(),
                       Array<Optional<String>>(output->group_finish_reason),
                       output->request_final_usage_json_str,
-                      Array<String>(output->group_extra_prefix_string)};
+                      Array<String>(output->group_extra_prefix_string),
+                      input_logprobs_arr};
     output->unpacked = true;
     return ret;
   });

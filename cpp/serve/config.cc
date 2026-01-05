@@ -281,6 +281,7 @@ Result<GenerationConfig> GenerationConfig::FromJSON(const picojson::object& conf
   n->repetition_penalty = json::LookupOrDefault<double>(config, "repetition_penalty",
                                                         default_config->repetition_penalty);
   n->logprobs = json::LookupOrDefault<bool>(config, "logprobs", default_config->logprobs);
+  n->return_input_logprobs = json::LookupOrDefault<bool>(config, "return_input_logprobs", default_config->return_input_logprobs);
   n->top_logprobs =
       json::LookupOrDefault<int64_t>(config, "top_logprobs", default_config->top_logprobs);
 
@@ -383,6 +384,7 @@ picojson::object GenerationConfigNode::AsJSON() const {
   config["presence_penalty"] = picojson::value(this->presence_penalty);
   config["repetition_penalty"] = picojson::value(this->repetition_penalty);
   config["logprobs"] = picojson::value(this->logprobs);
+  config["return_input_logprobs"] = picojson::value(this->return_input_logprobs);
   config["top_logprobs"] = picojson::value(static_cast<int64_t>(this->top_logprobs));
   config["max_tokens"] = picojson::value(static_cast<int64_t>(this->max_tokens));
   config["seed"] = picojson::value(static_cast<int64_t>(this->seed));

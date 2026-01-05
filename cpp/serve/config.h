@@ -123,6 +123,7 @@ class GenerationConfigNode : public Object {
   double presence_penalty = 0.0;
   double repetition_penalty = 1.0;
   bool logprobs = false;
+  bool return_input_logprobs = false;
   int top_logprobs = 0;
   std::vector<std::pair<int, float>> logit_bias;
   int seed;

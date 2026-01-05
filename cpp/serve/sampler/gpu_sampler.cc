@@ -29,12 +29,12 @@ inline bool FlashInferSamplingAvailable(Device device) {
   return std::stoi(major_version) >= 8;
 }
 
-inline void CopyArray(Tensor src, Tensor dst, TVMStreamHandle copy_stream) {
+inline void GPUSamplerCopyArray(Tensor src, Tensor dst, TVMStreamHandle copy_stream) {
   DLTensor dl_dst = *(dst.operator->());
   Tensor::CopyFromTo(src.operator->(), &dl_dst, copy_stream);
 }
 
-inline void SyncCopyStream(Device device, TVMStreamHandle compute_stream,
+inline void GPUSamplerSyncCopyStream(Device device, TVMStreamHandle compute_stream,
                            TVMStreamHandle copy_stream) {
   // - If there is no particular copy stream, no action is needed.
   if (copy_stream == nullptr) {
@@ -142,7 +142,7 @@ class GPUSampler : public SamplerObj {
     // - Copy auxiliary array for top-p and initial pivots.
     Tensor top_p_host = top_p_host_.CreateView({num_probs}, dtype_f32_);
     Tensor top_p_device = top_p_device_.CreateView({num_probs}, dtype_f32_);
-    CopyArray(/*src=*/top_p_host, /*dst=*/top_p_device, copy_stream_);
+    GPUSamplerCopyArray(/*src=*/top_p_host, /*dst=*/top_p_device, copy_stream_);
 
     Tensor top_p_init_pivots_host =
         top_p_init_pivots_host_.CreateView({num_probs, num_top_p_cutoff_pivots_}, dtype_f32_);
@@ -162,8 +162,8 @@ class GPUSampler : public SamplerObj {
         p_top_p_init_pivots[i * num_top_p_cutoff_pivots_ + 2] = (1 - p_top_p[i]) / 4;
       }
     }
-    CopyArray(/*src=*/top_p_init_pivots_host, /*dst=*/top_p_init_pivots_device, copy_stream_);
-    SyncCopyStream(device_, compute_stream_, copy_stream_);
+    GPUSamplerCopyArray(/*src=*/top_p_init_pivots_host, /*dst=*/top_p_init_pivots_device, copy_stream_);
+    GPUSamplerSyncCopyStream(device_, compute_stream_, copy_stream_);
 
     // - Renormalize the prob with top p.
     Tensor renormed_probs_on_device =
@@ -235,7 +235,7 @@ class GPUSampler : public SamplerObj {
         p_draft_tokens_host[start + j + 1] = draft_output_tokens_i[j].GetTokenId();
       }
     }
-    CopyArray(draft_tokens_host, draft_tokens_device, copy_stream_);
+    GPUSamplerCopyArray(draft_tokens_host, draft_tokens_device, copy_stream_);
 
     Tensor token_tree_first_child_host =
         token_tree_first_child_host_.CreateView({num_nodes}, dtype_i32_);
@@ -278,18 +278,18 @@ class GPUSampler : public SamplerObj {
       static_cast<int*>(token_tree_parent_ptr_host->data)[i] = start;  // point to the root
     }
     // Copy token tree structure to GPU
-    CopyArray(token_tree_first_child_host, token_tree_first_child_device, copy_stream_);
-    CopyArray(token_tree_next_sibling_host, token_tree_next_sibling_device, copy_stream_);
-    CopyArray(token_tree_parent_ptr_host, token_tree_parent_ptr_device, copy_stream_);
+    GPUSamplerCopyArray(token_tree_first_child_host, token_tree_first_child_device, copy_stream_);
+    GPUSamplerCopyArray(token_tree_next_sibling_host, token_tree_next_sibling_device, copy_stream_);
+    GPUSamplerCopyArray(token_tree_parent_ptr_host, token_tree_parent_ptr_device, copy_stream_);
 
-    SyncCopyStream(device_, compute_stream_, copy_stream_);
+    GPUSamplerSyncCopyStream(device_, compute_stream_, copy_stream_);
 
     gpu_verify_draft_tokens_func_(draft_probs_on_device, draft_tokens_device, probs_on_device,
                                   token_tree_first_child_device, token_tree_next_sibling_device,
                                   uniform_samples_device, token_tree_parent_ptr_device);
 
     DeviceAPI::Get(device_)->SyncStreamFromTo(device_, compute_stream_, copy_stream_);
-    CopyArray(token_tree_parent_ptr_device, token_tree_parent_ptr_host, copy_stream_);
+    GPUSamplerCopyArray(token_tree_parent_ptr_device, token_tree_parent_ptr_host, copy_stream_);
 
     std::vector<SampleResult> additional_sample_result;
     {
@@ -482,7 +482,7 @@ class GPUSampler : public SamplerObj {
     }
     Tensor uniform_samples_host = uniform_samples_host_.CreateView({num_samples}, dtype_f32_);
     Tensor uniform_samples_device = uniform_samples_device_.CreateView({num_samples}, dtype_f32_);
-    CopyArray(/*src=*/uniform_samples_host, /*dst=*/uniform_samples_device, copy_stream_);
+    GPUSamplerCopyArray(/*src=*/uniform_samples_host, /*dst=*/uniform_samples_device, copy_stream_);
     return uniform_samples_device;
   }
 
@@ -499,7 +499,7 @@ class GPUSampler : public SamplerObj {
     }
     Tensor uniform_samples_host = uniform_samples_host_.CreateView({total_samples}, dtype_f32_);
     Tensor uniform_samples_device = uniform_samples_device_.CreateView({total_samples}, dtype_f32_);
-    CopyArray(/*src=*/uniform_samples_host, /*dst=*/uniform_samples_device, copy_stream_);
+    GPUSamplerCopyArray(/*src=*/uniform_samples_host, /*dst=*/uniform_samples_device, copy_stream_);
     return uniform_samples_device;
   }
 
@@ -511,7 +511,7 @@ class GPUSampler : public SamplerObj {
     int num_samples = static_cast<int>(sample_indices.size());
     Tensor sample_indices_host = sample_indices_host_.CreateView({num_samples}, dtype_i32_);
     Tensor sample_indices_device = sample_indices_device_.CreateView({num_samples}, dtype_i32_);
-    CopyArray(/*src=*/sample_indices_host, /*dst=*/sample_indices_device, copy_stream_);
+    GPUSamplerCopyArray(/*src=*/sample_indices_host, /*dst=*/sample_indices_device, copy_stream_);
     return sample_indices_device;
   }
 
@@ -573,7 +573,7 @@ class GPUSampler : public SamplerObj {
 
     if (!need_top_p && !need_prob_values) {
       // - Short path: If top_p and prob values are not needed, we directly sample from multinomial.
-      SyncCopyStream(device_, compute_stream_, copy_stream_);
+      GPUSamplerSyncCopyStream(device_, compute_stream_, copy_stream_);
       if (flashinfer_sampling_available_) {
         sampled_token_ids_device =
             sampled_token_ids_device_.CreateView({sample_indices_device->shape[0]}, dtype_i32_);
@@ -602,15 +602,15 @@ class GPUSampler : public SamplerObj {
     if (need_top_p) {
       Tensor top_p_host = top_p_host_.CreateView({num_probs}, dtype_f32_);
       top_p_device = top_p_device_.CreateView({num_probs}, dtype_f32_);
-      CopyArray(/*src=*/top_p_host, /*dst=*/top_p_device, copy_stream_);
+      GPUSamplerCopyArray(/*src=*/top_p_host, /*dst=*/top_p_device, copy_stream_);
     }
     if (need_prob_values) {
       int num_top_probs = top_prob_offset_indptr.back();
       Tensor top_prob_offsets_host = top_prob_offsets_host_.CreateView({num_top_probs}, dtype_i32_);
       top_prob_offsets_device = top_prob_offsets_device_.CreateView({num_top_probs}, dtype_i32_);
-      CopyArray(/*src=*/top_prob_offsets_host, /*dst=*/top_prob_offsets_device, copy_stream_);
+      GPUSamplerCopyArray(/*src=*/top_prob_offsets_host, /*dst=*/top_prob_offsets_device, copy_stream_);
     }
-    SyncCopyStream(device_, compute_stream_, copy_stream_);
+    GPUSamplerSyncCopyStream(device_, compute_stream_, copy_stream_);
 
     if (need_top_p) {
       // - Sample with top_p applied.
@@ -662,7 +662,7 @@ class GPUSampler : public SamplerObj {
     ICHECK_EQ(sampled_token_ids_device->ndim, 1);
     ICHECK_EQ(sampled_token_ids_device->shape[0], num_samples);
     Tensor sampled_token_ids_host = sampled_token_ids_host_.CreateView({num_samples}, dtype_i32_);
-    CopyArray(/*src=*/sampled_token_ids_device, /*dst=*/sampled_token_ids_host, compute_stream_);
+    GPUSamplerCopyArray(/*src=*/sampled_token_ids_device, /*dst=*/sampled_token_ids_host, compute_stream_);
 
     Tensor sampled_probs_host{nullptr};
     Tensor top_prob_probs_host{nullptr};
@@ -680,10 +680,10 @@ class GPUSampler : public SamplerObj {
       sampled_probs_host = sampled_probs_host_.CreateView({num_samples}, dtype_i32_);
       top_prob_probs_host = top_prob_probs_host_.CreateView({num_top_probs}, dtype_f32_);
       top_prob_indices_host = top_prob_indices_host_.CreateView({num_top_probs}, dtype_i32_);
-      CopyArray(/*src=*/sampled_probs_device, /*dst=*/sampled_probs_host, compute_stream_);
+      GPUSamplerCopyArray(/*src=*/sampled_probs_device, /*dst=*/sampled_probs_host, compute_stream_);
       if (num_top_probs > 0) {
-        CopyArray(/*src=*/top_prob_probs_device, /*dst=*/top_prob_probs_host, compute_stream_);
-        CopyArray(/*src=*/top_prob_indices_device, /*dst=*/top_prob_indices_host, compute_stream_);
+        GPUSamplerCopyArray(/*src=*/top_prob_probs_device, /*dst=*/top_prob_probs_host, compute_stream_);
+        GPUSamplerCopyArray(/*src=*/top_prob_indices_device, /*dst=*/top_prob_indices_host, compute_stream_);
       }
     }
 

@@ -217,6 +217,9 @@ class RequestStreamOutputObj : public Object {
    */
   std::vector<String> group_extra_prefix_string;
 
+  /*! \brief The input logprobs of the request. */
+  std::optional<std::vector<double>> input_logprobs;
+
   std::atomic<bool> unpacked = false;
 
   static void RegisterReflection() {
@@ -240,7 +243,8 @@ class RequestStreamOutput : public ObjectRef {
       String request_id, std::vector<std::vector<int64_t>> group_delta_token_ids,
       std::optional<std::vector<std::vector<String>>> group_delta_logprob_json_strs,
       std::vector<Optional<String>> group_finish_reason,
-      std::vector<String> group_extra_prefix_string);
+      std::vector<String> group_extra_prefix_string,
+      std::optional<std::vector<double>> input_logprobs = std::nullopt);
 
   static RequestStreamOutput Usage(String request_id, String request_final_usage_json_str);
 

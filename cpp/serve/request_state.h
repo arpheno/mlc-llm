@@ -279,6 +279,8 @@ class RequestStateNode : public Object {
   std::vector<RequestStateEntry> entries;
   /*! \brief tracks the request metrics. */
   RequestMetrics metrics;
+  /*! \brief The input logprobs of the request. */
+  std::vector<float> input_logprobs;
   /*!
    * \brief The post-process data structures.
    * We make it a state to avoid repetitive memory allocation/free in the action post process.

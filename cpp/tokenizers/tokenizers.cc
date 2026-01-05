@@ -441,7 +441,6 @@ std::vector<std::string> Tokenizer::PostProcessTokenTable(
   return post_processed_token_table;
 }
 
-#ifndef COMPILE_MLC_WASM_RUNTIME
 const std::vector<std::string>& TokenizerObj::PostProcessedTokenTable() {
   if (!post_processed_token_table_.empty()) {
     return post_processed_token_table_;
@@ -457,6 +456,8 @@ const std::vector<std::string>& TokenizerObj::PostProcessedTokenTable() {
       Tokenizer::PostProcessTokenTable(raw_token_table, info_->token_postproc_method);
   return post_processed_token_table_;
 }
+
+#ifndef COMPILE_MLC_WASM_RUNTIME
 
 TVM_FFI_STATIC_INIT_BLOCK() {
   namespace refl = tvm::ffi::reflection;

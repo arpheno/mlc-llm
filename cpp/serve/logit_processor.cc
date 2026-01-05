@@ -15,12 +15,12 @@ namespace mlc {
 namespace llm {
 namespace serve {
 
-inline void CopyArray(Tensor src, Tensor dst, TVMStreamHandle copy_stream) {
+inline void LogitProcessorCopyArray(Tensor src, Tensor dst, TVMStreamHandle copy_stream) {
   DLTensor dl_dst = *(dst.operator->());
   Tensor::CopyFromTo(src.operator->(), &dl_dst, copy_stream);
 }
 
-inline void SyncCopyStream(Device device, TVMStreamHandle compute_stream,
+inline void LogitProcessorSyncCopyStream(Device device, TVMStreamHandle compute_stream,
                            TVMStreamHandle copy_stream) {
   // - If there is no particular copy stream, no action is needed.
   if (copy_stream == nullptr) {
@@ -189,8 +189,8 @@ class LogitProcessorImpl : public LogitProcessorObj {
     Tensor temperature_device = temperature_device_.CreateView({num_total_token}, dtype_f32_);
 
     // - Copy arrays to GPU.
-    CopyArray(/*src=*/temperature_host, /*dst=*/temperature_device, copy_stream_);
-    SyncCopyStream(device_, compute_stream_, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/temperature_host, /*dst=*/temperature_device, copy_stream_);
+    LogitProcessorSyncCopyStream(device_, compute_stream_, copy_stream_);
 
     // - Call kernel.
     Tensor probs = softmax_func_(logits.CreateView({num_total_token, 1, vocab_size_}, dtype_f32_),
@@ -253,10 +253,10 @@ class LogitProcessorImpl : public LogitProcessorObj {
     Tensor token_logit_bias_device = token_logit_bias_device_.CreateView({num_token}, dtype_f32_);
 
     // - Copy arrays to GPU.
-    CopyArray(/*src=*/pos2seq_id_host, /*dst=*/pos2seq_id_device, copy_stream_);
-    CopyArray(/*src=*/token_ids_host, /*dst=*/token_ids_device, copy_stream_);
-    CopyArray(/*src=*/token_logit_bias_host, /*dst=*/token_logit_bias_device, copy_stream_);
-    SyncCopyStream(device_, compute_stream_, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/pos2seq_id_host, /*dst=*/pos2seq_id_device, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/token_ids_host, /*dst=*/token_ids_device, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/token_logit_bias_host, /*dst=*/token_logit_bias_device, copy_stream_);
+    LogitProcessorSyncCopyStream(device_, compute_stream_, copy_stream_);
 
     // - Call kernel.
     apply_logit_bias_func_(logits, pos2seq_id_device, token_ids_device, token_logit_bias_device);
@@ -352,12 +352,12 @@ class LogitProcessorImpl : public LogitProcessorObj {
     Tensor penalties_device = penalties_device_.CreateView({num_seq, 3}, dtype_f32_);
 
     // - Copy arrays to GPU.
-    CopyArray(/*src=*/seq_ids_host, /*dst=*/seq_ids_device, copy_stream_);
-    CopyArray(/*src=*/pos2seq_id_host, /*dst=*/pos2seq_id_device, copy_stream_);
-    CopyArray(/*src=*/token_ids_host, /*dst=*/token_ids_device, copy_stream_);
-    CopyArray(/*src=*/token_cnt_host, /*dst=*/token_cnt_device, copy_stream_);
-    CopyArray(/*src=*/penalties_host, /*dst=*/penalties_device, copy_stream_);
-    SyncCopyStream(device_, compute_stream_, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/seq_ids_host, /*dst=*/seq_ids_device, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/pos2seq_id_host, /*dst=*/pos2seq_id_device, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/token_ids_host, /*dst=*/token_ids_device, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/token_cnt_host, /*dst=*/token_cnt_device, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/penalties_host, /*dst=*/penalties_device, copy_stream_);
+    LogitProcessorSyncCopyStream(device_, compute_stream_, copy_stream_);
 
     // - Call kernel.
     apply_penalty_func_(logits, seq_ids_device, pos2seq_id_device, token_ids_device,
@@ -443,9 +443,9 @@ class LogitProcessorImpl : public LogitProcessorObj {
     Tensor bitmask_device = bitmask_device_.CreateView({batch_size, bitmask_size_}, dtype_i32_);
 
     // - Copy arrays to GPU.
-    CopyArray(/*src=*/seq_ids_host, /*dst=*/seq_ids_device, copy_stream_);
-    CopyArray(/*src=*/bitmask_host, /*dst=*/bitmask_device, copy_stream_);
-    SyncCopyStream(device_, compute_stream_, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/seq_ids_host, /*dst=*/seq_ids_device, copy_stream_);
+    LogitProcessorCopyArray(/*src=*/bitmask_host, /*dst=*/bitmask_device, copy_stream_);
+    LogitProcessorSyncCopyStream(device_, compute_stream_, copy_stream_);
 
     // - Call kernel.
     apply_bitmask_func_(logits, seq_ids_device, bitmask_device);
