@@ -339,6 +339,19 @@ class LlamaForCausalLM(nn.Module):  # pylint: disable=too-many-instance-attribut
         logits = self.get_logits(hidden_states)
         return logits, paged_kv_cache
 
+    def prefill_all_logits(self, input_embed: Tensor, paged_kv_cache: PagedKVCache):
+        """Prefill returning logits for ALL input tokens, not just the last one.
+        
+        This is useful for computing input logprobs for perplexity scoring.
+        Returns tensor of shape [1, seq_len, vocab_size].
+        """
+        op_ext.configure()
+
+        hidden_states = self.model(input_embed, paged_kv_cache)
+        # No _index operation - keep all hidden states
+        logits = self.get_logits(hidden_states)
+        return logits, paged_kv_cache
+
     def decode(self, input_embed: Tensor, paged_kv_cache: PagedKVCache):
         op_ext.configure()
 
@@ -444,6 +457,14 @@ class LlamaForCausalLM(nn.Module):  # pylint: disable=too-many-instance-attribut
                 },
             },
             "prefill": {
+                "input_embed": nn.spec.Tensor([1, "seq_len", self.hidden_size], self.dtype),
+                "paged_kv_cache": nn.spec.Object(object_type=PagedKVCache),
+                "$": {
+                    "param_mode": "packed",
+                    "effect_mode": "none",
+                },
+            },
+            "prefill_all_logits": {
                 "input_embed": nn.spec.Tensor([1, "seq_len", self.hidden_size], self.dtype),
                 "paged_kv_cache": nn.spec.Object(object_type=PagedKVCache),
                 "$": {

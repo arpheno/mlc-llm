@@ -21,12 +21,18 @@ MLC_LLM_ROOT=$(shell cd ..; pwd)
 INCLUDE_FLAGS = -I$(TVM_ROOT) -I$(TVM_ROOT)/include\
 	-I$(TVM_ROOT)/3rdparty/dlpack/include -I$(TVM_ROOT)/3rdparty/dmlc-core/include\
 	-I$(TVM_ROOT)/3rdparty/compiler-rt -I$(TVM_ROOT)/3rdparty/picojson\
+	-I$(TVM_ROOT)/3rdparty/tvm-ffi/include\
+	-I$(TVM_ROOT)/3rdparty/tvm-ffi/3rdparty/dlpack/include\
 	-I$(MLC_LLM_ROOT)/3rdparty/tokenizers-cpp\
-	-I$(MLC_LLM_ROOT)/3rdparty/tokenizers-cpp/include -I$(MLC_LLM_ROOT)/cpp
+	-I$(MLC_LLM_ROOT)/3rdparty/tokenizers-cpp/include -I$(MLC_LLM_ROOT)/cpp\
+	-I$(MLC_LLM_ROOT)/3rdparty/xgrammar/include
 
-.PHONY: clean all rmtypedep preparetest
+.PHONY: clean all rmtypedep preparetest minimal
 
 all: dist/wasm/mlc_wasm_runtime.wasm
+
+# Minimal runtime for basic inference (no tokenizer/xgrammar)
+minimal: dist/wasm/mlc_wasm_runtime_minimal.bc
 
 EMCC = emcc
 
@@ -39,6 +45,12 @@ dist/wasm/mlc_wasm_runtime.bc: emcc/mlc_wasm_runtime.cc
 	@mkdir -p $(@D)
 	$(EMCC) $(EMCC_CFLAGS) -c -MM -MT dist/wasm/mlc_wasm_runtime.bc emcc/mlc_wasm_runtime.cc >dist/wasm/mlc_wasm_runtime.d
 	$(EMCC) $(EMCC_CFLAGS) -emit-llvm -c -o dist/wasm/mlc_wasm_runtime.bc emcc/mlc_wasm_runtime.cc
+
+# Minimal runtime bytecode
+dist/wasm/mlc_wasm_runtime_minimal.bc: emcc/mlc_wasm_runtime_minimal.cc
+	@mkdir -p $(@D)
+	$(EMCC) $(EMCC_CFLAGS) -c -MM -MT dist/wasm/mlc_wasm_runtime_minimal.bc emcc/mlc_wasm_runtime_minimal.cc >dist/wasm/mlc_wasm_runtime_minimal.d
+	$(EMCC) $(EMCC_CFLAGS) -emit-llvm -c -o dist/wasm/mlc_wasm_runtime_minimal.bc emcc/mlc_wasm_runtime_minimal.cc
 
 # Compile to wasm here so that errors can be caught earlier (rather than during export_library)
 dist/wasm/mlc_wasm_runtime.wasm: dist/wasm/mlc_wasm_runtime.bc
